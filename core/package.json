@@ -1,0 +1,8 @@
+{
+  "name": "homecam-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Camera drivers shared by the HomeCam apps and server (pure JS: Node, browsers, React Native)",
+  "license": "MIT"
+}

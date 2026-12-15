@@ -1,0 +1,6 @@
+release/
+node_modules/
+*:Zone.Identifier
+server/data/
+server/bin/
+.DS_Store
