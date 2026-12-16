@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.homecam'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.homecamwatch"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Same libVLC the in-app player uses (react-native-vlc-media-player), for the pop-up's live video.
+  implementation 'org.videolan.android:libvlc-all:3.6.3'
+  implementation 'com.facebook.react:react-android'
+  // On-device person detector for feet-based zones (EfficientDet-Lite0, in src/main/assets).
+  implementation 'com.google.mediapipe:tasks-vision:0.10.20'
+}
