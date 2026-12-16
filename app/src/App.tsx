@@ -173,19 +173,26 @@ export default function App() {
         if (!system && !types.includes(ev.type)) return;
         // Feet-based zones: the camera reports anyone whose outline overlaps a zone, even someone
         // standing in front of it. Check where their feet are before raising the alarm.
+        // Door (visitor) zones skip it: a visitor card should appear at once, and a false one is harmless.
         const mode0 = prefs.current?.securityMode ?? 'home';
-        const polys = ev.type === 'person' && prefs.current?.feetCheck !== false
+        const doorCam = mode0 === 'home' && zoneKinds.current[ev.cameraId] === 'door';
+        const polys = ev.type === 'person' && !doorCam && prefs.current?.feetCheck !== false
           ? (mode0 === 'away' ? zonePolys.current.away : zonePolys.current.home)[ev.cameraId] : undefined;
         const cam = camerasRef.current.find((c) => c.id === ev.cameraId);
-        if (polys && cam && Watch && !feetBusy.current.has(cam.id)) {
+        if (polys && cam && Watch) {
+          if (feetBusy.current.has(cam.id)) return; // already checking this camera
           feetBusy.current.add(cam.id);
-          feetVerdict(cam, polys)
-            .then((v) => { if (v !== 'out') raise(ev, v === 'unknown'); })
-            .catch(() => raise(ev, true))
+          // Never longer than 15 s: a check that hangs (stream won't start) must not silence the camera.
+          const cap = new Promise<'unknown'>((r) => setTimeout(() => r('unknown'), 15_000));
+          Promise.race([feetVerdict(cam, polys), cap])
+            .then((v) => {
+              console.log(`HomeCam feet: ${cam.name} → ${v}`);
+              if (v !== 'out') raise(ev, v === 'unknown');
+            })
+            .catch((e) => { console.warn(`HomeCam feet: ${cam.name} failed: ${(e as Error)?.message}`); raise(ev, true); })
             .finally(() => feetBusy.current.delete(cam.id));
           return;
         }
-        if (polys && cam && Watch) return; // already checking this camera
         raise(ev, false);
       }
     }, reloadCameras);
@@ -234,13 +241,14 @@ export default function App() {
         if (!night) alertTimer.current = setTimeout(() => setAlert(null), 8000);
       }
     }
-    /** Is anyone standing (feet) inside the zone? Looks again for up to ~30 s while they're around. */
+    /** Is anyone standing (feet) inside the zone? Looks again a few times (capped at 15 s by the caller). */
     async function feetVerdict(cam: Camera, zones: number[][][]): Promise<'in' | 'out' | 'unknown'> {
       const src = await backend!.liveSource(cam, false);
       if (src.kind !== 'rtsp' || !Watch) return 'unknown';
       let sawSomeone = false;
-      for (let i = 0; i < 6; i++) {
-        const people = await Watch.findPeople(src.uri, 3, 8000);
+      for (let i = 0; i < 3; i++) {
+        const people = await Watch.findPeople(src.uri, 3, 6000);
+        console.log(`HomeCam feet: ${cam.name} try ${i + 1}: ${people === null ? 'no picture' : JSON.stringify(people.map((p) => [p.feetX, p.feetY, Math.round(p.score * 100)]))}`);
         if (people?.length) {
           sawSomeone = true;
           if (people.some((p) => zones.some((z) => insidePolygon(p.feetX, p.feetY, z)))) return 'in';
